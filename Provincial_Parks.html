@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="author" content="Andrea Fortis">
+    <meta name="viewport" content="initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Ontario Provincial Parks</title>
+    <style>
+      html, body,  #viewDiv {
+        padding: 0;
+        margin: 0;
+        height: 100%;
+        width: 100%;
+      }
+      #header {
+        padding-left: 15px;
+        background-color:whitesmoke;
+      }
+      h2{
+        margin-top: 0px;
+        padding-top: 2px;
+        margin-bottom: 5px;
+      }
+
+    </style>
+    
+    <link rel="stylesheet" href="https://js.arcgis.com/4.31/esri/themes/light/main.css">
+    <script src="https://js.arcgis.com/4.31/"></script>
+    
+    <script>  
+      require([
+        "esri/Map",
+        "esri/views/MapView",
+        "esri/widgets/BasemapToggle",
+        "esri/layers/FeatureLayer", 
+        "esri/widgets/Search",
+        "esri/widgets/Legend",
+        "esri/geometry/geometryEngine"
+        ], function(Map, MapView, BasemapToggle, FeatureLayer, Search, Legend, geometryEngine) {
+        
+          //API URL for Provincial Parks FeatureLayer
+          let parksApiUrl = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open03/MapServer/4";
+
+           //Before creating the map I created the layers.
+          const wetlandsLayer = new FeatureLayer({
+            url: "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open01/MapServer/15",
+            
+            copyright: "https://www.ontario.ca/page/open-government-licence-ontario",
+            minScale: 150000,
+            renderer: {
+              type: "simple",
+              symbol: {
+                type: "simple-fill",
+                color: [0, 250, 154, 0.5],  // soft blue with 15% opacity
+                outline: {
+                  color: [85,107,47, 0.5],
+                  width: '0.4px'
+                }
+              }
+            },
+            popupTemplate: {
+              title: "<b>Wetland Type:</b> {WETLAND_TYPE}",
+              content: [{
+                type: "text",
+                text: "<b>Area:</b> {expression/area_ha} ha",                           
+              }],
+              expressionInfos: [{  
+                  name: "area_ha", //name of the expression
+                  title: "Area in hectares",
+                  expression: "round($feature.SYSTEM_CALCULATED_AREA / 10000, 2)" //converting m2 to ha.       
+                  }]
+            }
+          })
+
+          const featureLayer = new FeatureLayer({
+            url: parksApiUrl,
+            renderer: {  //customize symbology
+              type: "simple",
+              symbol: {
+                type: "simple-fill",
+                color: [34, 139, 34, 0.15],  // Green with transparency.
+                outline: {
+                  width: '0.4px',
+                  color: [34, 139, 34, 0.8]
+                }
+              }
+            },
+            copyright: "https://www.ontario.ca/page/open-government-licence-ontario",
+            blendMode: "multiply",
+            //This creates the content of a popup for the featureLayer
+            popupTemplate: {
+              title: "{common_short_name} PROVINCIAL PARK",
+              content: "<b>Park Classification:</b> {PROVINCIAL_PARK_CLASS_ENG} <br><b>Size:</b> {Regulated_area} ha <br><b>Year established:</b> {protdate}" 
+            }
+          })          
+
+          //Create the Map and add the FeatureLayer
+          const map = new Map({
+            basemap: { 
+              portalItem: {
+                // id of the National Geographic WebMap
+                id: "f33a34de3a294590ab48f246e99958c9"
+              }
+            },
+            ground: "world-elevation",
+            layers: [featureLayer, wetlandsLayer]
+          });
+        
+          //create the mapView.
+          const view = new MapView({
+            container: "viewDiv",
+            map: map,
+            center: [-78.935579, 44.855875], 
+            zoom: 8
+          });
+
+          //Add a search widget that include 'use current location'
+          const searchWidget = new Search({
+            view: view,
+            sources: [{
+              layer: featureLayer,
+              searchFields: ['common_short_name'],
+              displayField: 'common_short_name',
+              exactMatch: false,
+              name: 'Provincial Park',
+              placeholder: 'Search for a Provincial Park',
+              zoomScale: 90000,
+              },
+            ]
+          });
+          // Add the search widget to the top right corner of the view
+          view.ui.add(searchWidget, {
+            position: "top-right"
+          });
+
+          //add a basemap toggle
+          const basemapToggle = new BasemapToggle({
+            view: view,
+            nextBasemap: "topo-vector"
+          });
+
+          view.ui.add(basemapToggle,"top-right");
+
+          let legend = new Legend({
+          view: view
+          });
+
+          view.ui.add(legend, "bottom-right");
+
+          //event listener to filter parks dynamically
+          //the document.getElementById() is to find the HTML element in the body section  with id='parkClass'
+          document.getElementById("parkClass").addEventListener("change", function(event) { //this addEventListener listen  when a user selects a new option.
+            let selectedFilter = event.target.value; // gets the value of the selected option 
+            featureLayer.definitionExpression = selectedFilter; // Apply filter to the FeatureLayer
+          });
+        });
+    </script>
+  </head>
+  <body>
+    <div id="header">
+      <h2>Provincial Parks in Ontario</h2>
+        <!-- Dropdown filter to select park class-->
+      <div id="filterDiv">
+        <label for="parkClass">Filter by Park Classification:</label>
+        <select id="parkClass">
+          <!--SQL query condition-->
+          <option value="1=1">All Parks</option> <!--"1=1" (from "All Parks") means show everything (no filter)-->
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Natural Environment'">Natural Environment</option> <!--PROVINCIAL_PARK... is an attribute in the FeatureLayer data that categorizes the parks.-->
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Nature Reserve'">Nature Reserve</option> <!--value = "PROVINCIAL_PARK...= 'Nature Reserve'" tells ArcGis to show only parks where the class is equal to 'Nature Reserve'-->
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Cultural Heritage'">Cultural Heritage</option>
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Wilderness'">Wilderness</option>
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Recreational'">Recreational</option>
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Waterway'">Waterway</option>
+          <option value="PROVINCIAL_PARK_CLASS_ENG='Unclassified'">Unclassified</option>
+        </select>
+      </div>
+    </div>
+    <!--Map container-->
+    <div id="viewDiv"></div>
+  </body>
+</html>
